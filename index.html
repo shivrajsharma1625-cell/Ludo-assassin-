@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Room App MVP</title>
+  <style>
+    body { font-family: sans-serif; margin: 16px; background: #111; color: #eee; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input, button { padding: 10px; border-radius: 8px; border: 1px solid #333; }
+    input { flex: 1; background: #1d1d1d; color: #fff; }
+    button { background: #2563eb; color: #fff; cursor: pointer; }
+    button.danger { background: #dc2626; }
+    #msgs { border: 1px solid #333; border-radius: 8px; height: 320px; overflow-y: auto; padding: 10px; margin-bottom: 10px; }
+    .msg { margin-bottom: 8px; padding: 6px 10px; background: #1e293b; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <h2>Room Chat MVP</h2>
+
+  <div class="row">
+    <input id="roomCode" placeholder="Room code (e.g. ABCD12)" />
+    <button id="joinBtn">Join</button>
+    <button id="deleteAllBtn" class="danger">Delete All</button>
+  </div>
+
+  <div id="msgs"></div>
+
+  <div class="row">
+    <input id="nameInput" placeholder="Your name" style="max-width: 120px;" />
+    <input id="msgInput" placeholder="Type message..." />
+    <button id="sendBtn">Send</button>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const msgsEl = document.getElementById('msgs');
+    let currentRoom = '';
+    let channel = null;
+
+    async function loadMessages() {
+      if (!currentRoom) return;
+      const { data } = await supabase
+        .from('messages')
+        .select('*')
+        .eq('room_code', currentRoom)
+        .order('created_at', { ascending: true });
+
+      msgsEl.innerHTML = '';
+      (data || []).forEach(m => {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        div.textContent = `${m.sender}: ${m.text}`;
+        msgsEl.appendChild(div);
+      });
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+
+    function subscribeRoom() {
+      if (channel) supabase.removeChannel(channel);
+      channel = supabase
+        .channel('room-' + currentRoom)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'messages',
+          filter: `room_code=eq.${currentRoom}`
+        }, () => loadMessages())
+        .subscribe();
+    }
+
+    document.getElementById('joinBtn').onclick = async () => {
+      currentRoom = document.getElementById('roomCode').value.trim().toUpperCase();
+      if (!currentRoom) return alert('Room code daalo');
+      await loadMessages();
+      subscribeRoom();
+    };
+
+    document.getElementById('sendBtn').onclick = async () => {
+      const sender = document.getElementById('nameInput').value.trim() || 'Friend';
+      const text = document.getElementById('msgInput').value.trim();
+      if (!currentRoom || !text) return;
+      await supabase.from('messages').insert({ room_code: currentRoom, sender, text });
+      document.getElementById('msgInput').value = '';
+    };
+
+    document.getElementById('deleteAllBtn').onclick = async () => {
+      if (!currentRoom) return;
+      await supabase.from('messages').delete().eq('room_code', currentRoom);
+      msgsEl.innerHTML = '';
+    };
+  </script>
+</body>
+</html>
