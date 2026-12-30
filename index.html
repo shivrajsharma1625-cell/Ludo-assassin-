@@ -1,9 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
+
+<!doctype html>
+<html>
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Room App MVP</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Room Chat MVP</title>
   <style>
     body { font-family: sans-serif; margin: 16px; background: #111; color: #eee; }
     .row { display: flex; gap: 8px; margin-bottom: 10px; }
@@ -27,13 +28,13 @@
   <div id="msgs"></div>
 
   <div class="row">
-    <input id="nameInput" placeholder="Your name" style="max-width: 120px;" />
+    <input id="nameInput" placeholder="Your name" />
     <input id="msgInput" placeholder="Type message..." />
     <button id="sendBtn">Send</button>
   </div>
 
   <script type="module">
-    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
     const SUPABASE_URL = 'https://cxisaascuxrsgeozgcvl.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_1m9s1z6_jqXBJ3HceRQi7A_HMsA2eoR';
@@ -45,14 +46,19 @@
 
     async function loadMessages() {
       if (!currentRoom) return;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('messages')
         .select('*')
         .eq('room_code', currentRoom)
         .order('created_at', { ascending: true });
 
+      if (error) {
+        alert('Load failed: ' + error.message);
+        return;
+      }
+
       msgsEl.innerHTML = '';
-      (data || []).forEach(m => {
+      (data || []).forEach((m) => {
         const div = document.createElement('div');
         div.className = 'msg';
         div.textContent = `${m.sender}: ${m.text}`;
@@ -82,17 +88,30 @@
     };
 
     document.getElementById('sendBtn').onclick = async () => {
+      if (!currentRoom) return alert('Pehle Join dabao');
       const sender = document.getElementById('nameInput').value.trim() || 'Friend';
       const text = document.getElementById('msgInput').value.trim();
-      if (!currentRoom || !text) return;
-      await supabase.from('messages').insert({ room_code: currentRoom, sender, text });
+      if (!text) return;
+
+      const { error } = await supabase
+        .from('messages')
+        .insert({ room_code: currentRoom, sender, text });
+
+      if (error) return alert('Send failed: ' + error.message);
+
       document.getElementById('msgInput').value = '';
+      await loadMessages();
     };
 
     document.getElementById('deleteAllBtn').onclick = async () => {
-      if (!currentRoom) return;
-      await supabase.from('messages').delete().eq('room_code', currentRoom);
-      msgsEl.innerHTML = '';
+      if (!currentRoom) return alert('Pehle Join dabao');
+      const { error } = await supabase
+        .from('messages')
+        .delete()
+        .eq('room_code', currentRoom);
+
+      if (error) return alert('Delete failed: ' + error.message);
+      await loadMessages();
     };
   </script>
 </body>
